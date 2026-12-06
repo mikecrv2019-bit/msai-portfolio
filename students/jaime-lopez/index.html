@@ -68,6 +68,13 @@
       <!-- EDIT 1 — and here -->
       <h1>Jaime Lopez</h1>
 
+      <!-- Only on the class site (GitHub Pages). Hidden on my own Cloudflare address. -->
+      <p class="class-only" hidden style="margin:6px 0 14px;font-weight:600"><a href="https://modulo-5.mikecrv2019.workers.dev/#contact">Write to me ›</a></p>
+      <script>
+        // Shows the link above only when the page is opened on the class site.
+        if (/\.github\.io$/.test(location.hostname)) document.querySelector(".class-only").hidden = false;
+      </script>
+
       <!-- ===== EDIT 4 of 5 — one or two true sentences. Not a job title. ===== -->
       <p class="quote">
         Bachelor's in Business Administration with experience in commercial aviation and ramp handling, supervising teams, KPIs, and process improvement to optimize customer service and reduce costs. Currently combining aircraft component repair and data analysis with my Master's in Artificial Intelligence, focused on data-driven decision-making.
@@ -91,7 +98,7 @@
 
       </div>
 
-      <!-- ===== Contact form. My Worker checks the message; it does not send email yet ===== -->
+      <!-- ===== Contact form. My Worker checks the message and sends it to me by email ===== -->
       <h2 id="contact">Contact</h2>
       <form class="contact-form" method="post" action="https://modulo-5.mikecrv2019.workers.dev/contact">
         <div class="field">

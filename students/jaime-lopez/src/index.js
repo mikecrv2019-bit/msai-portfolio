@@ -85,11 +85,13 @@ async function handleContact(request, env) {
   const clean = {};
   for (const field of Object.keys(LIMITS)) {
     const raw = form.get(field);
-    if (typeof raw !== "string" || raw.trim() === "") {
+    // Browsers send each new line as two characters; count it as one.
+    const text = typeof raw === "string" ? raw.replace(/\r\n/g, "\n").trim() : "";
+    if (text === "") {
       problems.push(`${labels[field]} is empty.`);
       continue;
     }
-    clean[field] = raw.trim();
+    clean[field] = text;
     if ([...clean[field]].length > LIMITS[field]) {
       problems.push(`${labels[field]} is too long (the limit is ${LIMITS[field]} characters).`);
     }
