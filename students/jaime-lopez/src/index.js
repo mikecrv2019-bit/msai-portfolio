@@ -38,7 +38,12 @@ const CHAT_LIMIT = 500; // characters in one message
 const CHAT_MAX_WORDS = 150; // words in one answer
 const CHAT_MAX_MESSAGES = 10; // messages in one conversation
 const CHAT_FULL_MESSAGE = `This conversation reached the limit of ${CHAT_MAX_MESSAGES} messages. You can still write to Jaime with the contact form.`;
-const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
+// Daily cap for the whole site: how many answers the chat may ask Gemini for in one day.
+const DAILY_CAP = 50;
+// "Today" is counted in this time zone (my computer's), so the counter restarts at my midnight.
+const DAILY_TIME_ZONE = "America/New_York";
+const DAILY_FULL_MESSAGE = "El asistente ya respondió todo lo que podía hoy. Vuelve mañana o usa el formulario de contacto.";
+const GEMINI_URL ="https://generativelanguage.googleapis.com/v1beta/interactions";
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_TIMEOUT_MS = 30000;
 // The exact answer for anything that is not about me.
@@ -158,6 +163,19 @@ async function handleChat(request, env) {
     return answer(429, CHAT_FULL_MESSAGE, {}, details);
   }
 
+  // The daily cap, for the whole site. This runs BEFORE Gemini is called. If the counter
+  // cannot be read or saved, Gemini is not called either.
+  let roomToday;
+  try {
+    roomToday = await countToday(env);
+  } catch (error) {
+    console.error("Daily count failed:", error.message);
+    return answer(500, FAILED_MESSAGE, {}, details);
+  }
+  if (!roomToday) {
+    return answer(429, DAILY_FULL_MESSAGE, {}, details);
+  }
+
   try {
     return answer(200, limitWords(plainText(await askGemini(env, text)), CHAT_MAX_WORDS), {}, details);
   } catch (error) {
@@ -165,6 +183,18 @@ async function handleChat(request, env) {
     console.error("Chat answer failed:", error.message);
     return answer(500, FAILED_MESSAGE, {}, details);
   }
+}
+
+// Reads today's counter (the KV key is today's date, like 2026-12-05). If it already reached
+// the cap, returns false. If not, adds 1 and returns true.
+// Two messages at the very same moment can both get in, so the cap can be passed by a few.
+async function countToday(env) {
+  const key = new Intl.DateTimeFormat("en-CA", { timeZone: DAILY_TIME_ZONE }).format(new Date());
+  const used = Number(await env.CHAT_COUNT.get(key)) || 0;
+  if (used >= DAILY_CAP) return false;
+  // The key disappears by itself after two days.
+  await env.CHAT_COUNT.put(key, String(used + 1), { expirationTtl: 60 * 60 * 48 });
+  return true;
 }
 
 // Adds one message to a conversation. Only codes that my Worker created are accepted;
