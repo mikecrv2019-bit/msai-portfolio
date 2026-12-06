@@ -7,6 +7,12 @@
   // Without this, "wrangler deploy" would delete them.
   // Secrets (RESEND_API_KEY) are never deleted by a deploy and never go in this file.
   "keep_vars": true,
+  // Lets the Worker read my .md files (knowledge folder) as plain text, inside the Worker only.
+  // This does not publish them: .assetsignore keeps knowledge/ off the website.
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
+  // The chat's small memory: it counts the messages of each conversation (see Conversation in src/index.js).
+  "durable_objects": { "bindings": [{ "name": "CONVERSATIONS", "class_name": "Conversation" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Conversation"] }],
   "assets": {
     // This folder (index.html, photo.jpg, resume.pdf and the project images) is the website.
     // Files and folders listed in .assetsignore are left out.
