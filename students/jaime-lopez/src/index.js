@@ -22,6 +22,10 @@ const HONEYPOT_FIELD = "website";
 const MAX_BODY_BYTES = 64 * 1024;
 // The class site (GitHub Pages) is allowed to read the answer when it sends the form here.
 const ALLOWED_ORIGINS = ["https://rodolfocapdevilla-au.github.io"];
+// How many messages one visitor may send in one day, so nobody can use up my emails
+// (Resend's free plan allows 100 a day).
+const CONTACT_DAILY_LIMIT = 10;
+const CONTACT_FULL_MESSAGE = "You have reached today's limit of messages. Please try again tomorrow.";
 
 // ---- Email (Resend) ----
 // The sender is fixed. The receiver is ALWAYS the CONTACT_TO setting saved in Cloudflare,
@@ -45,7 +49,7 @@ const DAILY_TIME_ZONE = "America/New_York";
 const DAILY_FULL_MESSAGE = "El asistente ya respondió todo lo que podía hoy. Vuelve mañana o usa el formulario de contacto.";
 const GEMINI_URL ="https://generativelanguage.googleapis.com/v1beta/interactions";
 const GEMINI_MODEL = "gemini-3.8-flash";
-const GEMINI_TIMEOUT_MS = 30000;
+const GEMINI_TIMEOUT_MS = 60000;
 // The exact answer for anything that is not about me.
 const OFF_TOPIC_MESSAGE = "Solo puedo responder preguntas sobre Jaime Lopez.";
 // What the assistant is told with every message: the rules, then my page, my vision and my voice.
@@ -167,7 +171,7 @@ async function handleChat(request, env) {
   // cannot be read or saved, Gemini is not called either.
   let roomToday;
   try {
-    roomToday = await countToday(env);
+    roomToday = await countOne(env, `chat-day:${today()}`, DAILY_CAP);
   } catch (error) {
     console.error("Daily count failed:", error.message);
     return answer(500, FAILED_MESSAGE, {}, details);
@@ -185,16 +189,17 @@ async function handleChat(request, env) {
   }
 }
 
-// Reads today's counter (the KV key is today's date, like 2026-12-05). If it already reached
-// the cap, returns false. If not, adds 1 and returns true.
-// Two messages at the very same moment can both get in, so the cap can be passed by a few.
-async function countToday(env) {
-  const key = new Intl.DateTimeFormat("en-CA", { timeZone: DAILY_TIME_ZONE }).format(new Date());
-  const used = Number(await env.CHAT_COUNT.get(key)) || 0;
-  if (used >= DAILY_CAP) return false;
-  // The key disappears by itself after two days.
-  await env.CHAT_COUNT.put(key, String(used + 1), { expirationTtl: 60 * 60 * 48 });
-  return true;
+// Today's date in my time zone, like 2026-12-05. A new day means new counters.
+function today() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: DAILY_TIME_ZONE }).format(new Date());
+}
+
+// Adds 1 to the counter with this name and returns true, or returns false if it already
+// reached the cap. A Durable Object counts one at a time, so the cap is exact even when
+// two messages arrive at the very same moment.
+async function countOne(env, name, max) {
+  const memory = env.CONVERSATIONS;
+  return (await memory.get(memory.idFromName(name)).add(max)) !== null;
 }
 
 // Adds one message to a conversation. Only codes that my Worker created are accepted;
@@ -215,10 +220,11 @@ async function countMessage(env, code) {
   };
 }
 
-// The small memory in Cloudflare (a "Durable Object"): one per conversation.
+// The small memory in Cloudflare (a "Durable Object"). There is one per chat conversation,
+// one per day for the whole chat, and one per day for each visitor of the contact form.
 // It stores a single number, never the messages.
 export class Conversation extends DurableObject {
-  // Returns how many messages have been used, or null if the conversation is already full.
+  // Returns how many messages have been used, or null if the counter is already full.
   async add(max) {
     const used = (await this.ctx.storage.get("used")) || 0;
     if (used >= max) return null;
@@ -356,6 +362,17 @@ async function handleContact(request, env) {
 
   if (problems.length > 0) {
     return reply(400, "Message rejected", problems);
+  }
+
+  // The limit per visitor. This runs BEFORE the email is sent.
+  try {
+    const visitor = request.headers.get("cf-connecting-ip") || "unknown";
+    if (!(await countOne(env, `contact:${today()}:${visitor}`, CONTACT_DAILY_LIMIT))) {
+      return reply(429, "Message rejected", [CONTACT_FULL_MESSAGE]);
+    }
+  } catch (error) {
+    // If the counter fails, the message is still sent: losing a real message would be worse.
+    console.error("Contact count failed:", error.message);
   }
 
   // Every check passed: send the email. Any failure shows the same simple answer.
