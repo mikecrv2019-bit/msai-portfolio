@@ -225,7 +225,7 @@
 <style>
   .chat{position:fixed;right:18px;bottom:18px;z-index:9000;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
   .chat[hidden],.chat-panel[hidden]{display:none}
-  /* On the class site the red Feedback button already sits in this corner, so the chat goes above it */
+  /* The red Feedback button sits in this corner, so the chat goes above it */
   .chat.raised{bottom:76px}
   .chat button{font:inherit;font-weight:600;font-size:14px;cursor:pointer;border:0;color:#fff;background:var(--blue)}
   .chat button:hover{background:var(--blue-dark)}
@@ -332,11 +332,12 @@
         .then(function () { button.disabled = full; });
     });
 
-    if (/\.github\.io$/.test(location.hostname)) box.classList.add("raised");
+    box.classList.add("raised");
     box.hidden = false;
   })();
 </script>
 
 <script src="../../assets/feedback.js" defer></script>
+<script src="feedback-language.js" defer></script>
 </body>
 </html>
